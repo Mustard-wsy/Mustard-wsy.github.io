@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>把八个细格变成一个编码 · DEGS 操作讲解</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f4ed;
+        color: #233831;
+        font:
+          16px/1.65 system-ui,
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      main {
+        max-width: 1100px;
+        margin: auto;
+        padding: 40px 24px;
+      }
+      h1 {
+        font-size: clamp(28px, 4vw, 46px);
+        letter-spacing: -0.04em;
+        line-height: 1.2;
+        margin: 5px 0 14px;
+      }
+      h2 {
+        font-size: 26px;
+        margin: 0 0 10px;
+      }
+      p {
+        margin: 8px 0 16px;
+      }
+      a {
+        color: #086756;
+      }
+      nav,
+      .tools,
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      nav {
+        margin: 24px 0 16px;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid #b8c7b9;
+        background: white;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      button[aria-current='step'],
+      .primary {
+        background: #155c4c;
+        color: white;
+        border-color: #155c4c;
+      }
+      article {
+        border: 1px solid #cfdbcf;
+        border-radius: 16px;
+        background: white;
+        padding: 24px;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 25px;
+        align-items: start;
+      }
+      .scene {
+        background: #f3f6f0;
+        border-radius: 12px;
+        text-align: center;
+        padding: 12px;
+      }
+      .scene svg {
+        height: clamp(180px, 30vw, 320px);
+        width: 100%;
+      }
+      small,
+      .muted {
+        color: #556c60;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      td,
+      th {
+        text-align: center;
+        padding: 8px 3px;
+        border-bottom: 1px solid #dbe2d9;
+      }
+      code,
+      .digits {
+        font:
+          600 17px/1.8 Consolas,
+          monospace;
+      }
+      .digits {
+        letter-spacing: 1px;
+      }
+      .anchor {
+        color: #a04a0a;
+        background: #ffead2;
+      }
+      .prefix {
+        color: #176d59;
+      }
+      .suffix {
+        color: #686e7a;
+      }
+      .result {
+        padding: 12px;
+        background: #edf4e8;
+        border-radius: 8px;
+        margin: 16px 0;
+        overflow-wrap: anywhere;
+      }
+      .active {
+        background: #feebc8;
+      }
+      footer {
+        justify-content: space-between;
+        margin-top: 16px;
+      }
+      .tools {
+        margin: 12px 0;
+      }
+      select {
+        max-width: 100%;
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #edac51;
+      }
+      .end {
+        margin-top: 20px;
+        font-size: 14px;
+      }
+      @media (max-width: 740px) {
+        main {
+          padding: 20px 12px;
+        }
+        .split {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        article {
+          padding: 15px;
+        }
+        nav button {
+          font-size: 14px;
+          padding: 6px;
+        }
+        .digits {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>跟着一个块，从细格走到编码</h1>
+      <p>
+        先动手合并，再把合好的长方体写成一个整数。默认跟踪三栋楼之间的自由块
+        #022。
+      </p>
+      <label
+        >跟踪的最终块
+        <select id="block"></select
+      ></label>
+      <nav id="nav" aria-label="操作步骤"></nav>
+      <article>
+        <h2 id="title"></h2>
+        <p id="lead"></p>
+        <div class="split">
+          <div class="scene" id="scene"></div>
+          <div id="work" aria-live="polite"></div>
+        </div>
+      </article>
+      <footer>
+        <button id="prev">← 上一步</button><span id="position"></span
+        ><button class="primary" id="next">下一步 →</button>
+      </footer>
+      <p class="end">
+        教学场景取自本地 Godot 示例。三栋楼，空间边长 16 m，最细格边长 1 m，Y
+        轴向上。<a href="ray.html#ray">继续看射线如何穿过边界</a>
+      </p>
+    </main>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id),
+        xyz = ['X', 'Y', 'Z'],
+        bits = (v, n) => v.toString(2).padStart(n, '0');
+      const headings = [
+        '逐轴合并细格',
+        '读取位置与尺寸',
+        '算出逻辑坐标',
+        '给每个轴加上尺度',
+        '交错三轴的位',
+        '用编码找回原块',
+      ];
+      const brief = [
+        '最终块里的细格最初彼此独立。逐轮观察哪些兄弟块能够合在一起。',
+        '从图上读出最小角 p，以及长方体沿三个轴的尺寸 s。后面的数值都从这里算起。',
+        '先求该尺度下的格子下标 i，再用偶数 c 标记区间；相邻区间之间的奇数留给端点。',
+        '把逻辑坐标写成二进制，再接一个 0 锚点和全 1 后缀。三个轴分别做这一步。',
+        '每轮从 X、Y、Z 各取同一位，依次放入结果的低位到高位。逐列取位，看看结果怎样长出来。',
+        '倒过来读一次：每隔三位取回一个轴，找到锚点，就能恢复块的位置和尺寸。',
+      ];
+      const tuple = (a) => '(' + a.join(', ') + ')',
+        inside = (a, b) =>
+          a.p.every((v, d) => v >= b.p[d] && v + a.s[d] <= b.p[d] + b.s[d]);
+      function build() {
+        const buildings = [
+          [
+            [2, 0, 2],
+            [4, 8, 4],
+          ],
+          [
+            [10, 0, 3],
+            [2, 12, 4],
+          ],
+          [
+            [6, 0, 10],
+            [6, 4, 4],
+          ],
+        ];
+        const atoms = [];
+        for (let x = 0; x < 16; x++)
+          for (let y = 0; y < 16; y++)
+            for (let z = 0; z < 16; z++) {
+              const p = [x, y, z],
+                solid = buildings.some(([o, s]) =>
+                  p.every((v, d) => v >= o[d] && v < o[d] + s[d]),
+                );
+              atoms.push({ p, s: [1, 1, 1], solid });
+            }
+        const frames = [atoms];
+        let cells = atoms;
+        while (true) {
+          const before = cells.length;
+          for (let d = 0; d < 3; d++) {
+            const waiting = new Map(),
+              out = [];
+            for (const c of cells) {
+              if (c.s[d] === 16) {
+                out.push(c);
+                continue;
+              }
+              const p = c.p.slice(),
+                s = c.s.slice();
+              s[d] *= 2;
+              p[d] = Math.floor(p[d] / s[d]) * s[d];
+              const key = [p, s, c.solid].join('|');
+              if (waiting.has(key)) {
+                waiting.delete(key);
+                out.push({ p, s, solid: c.solid });
+              } else waiting.set(key, c);
+            }
+            cells = out.concat([...waiting.values()]);
+            frames.push(cells);
+          }
+          if (before === cells.length) break;
+        }
+        return {
+          frames,
+          blocks: cells.slice().sort((a, b) => encode(a).code - encode(b).code),
+        };
+      }
+      function encode(b) {
+        const axes = b.p.map((p, d) => {
+          const s = b.s[d],
+            i = p / s,
+            c = i * 2,
+            t = Math.log2(s),
+            l = 4 - t,
+            pre = bits(c, l + 1),
+            suffix = '1'.repeat(t),
+            raw = pre + '0' + suffix;
+          return { p, s, i, c, t, l, pre, suffix, raw };
+        });
+        const groups = Array.from(
+          { length: 6 },
+          (_, j) => axes[2].raw[j] + axes[1].raw[j] + axes[0].raw[j],
+        );
+        return { axes, groups, code: parseInt(groups.join(''), 2) };
+      }
+      const { frames, blocks } = build();
+      let step = 0,
+        frame = 0,
+        count = 0,
+        blockID = 22,
+        local = [];
+      function setBlock(id) {
+        blockID = id;
+        const b = blocks[id];
+        local = frames.map((f) => f.filter((a) => inside(a, b)));
+        frame = 0;
+        count = 0;
+        draw();
+      }
+      function stages() {
+        return local
+          .map((a, j) => j)
+          .filter((j) => j === 0 || local[j].length !== local[j - 1].length);
+      }
+      function diagram(cells, b) {
+        // 拆开相邻单元少许，让内部接缝也可见。
+        const shapes = [],
+          all = [];
+        const project = ([x, y, z]) => [
+          x * 0.9 - z * 0.72,
+          x * 0.35 + z * 0.44 - y,
+        ];
+        for (const a of cells) {
+          const pts = [];
+          for (let k = 0; k < 8; k++) {
+            const q = a.p.map(
+              (v, d) => v - b.p[d] + ((k >> d) & 1 ? a.s[d] - 0.025 : 0.025),
+            );
+            pts.push(project(q));
+          }
+          all.push(...pts);
+          shapes.push({ depth: a.p[0] + 1.7 * a.p[1] + 1.25 * a.p[2], pts });
+        }
+        const xs = all.map((p) => p[0]),
+          ys = all.map((p) => p[1]),
+          x0 = Math.min(...xs),
+          y0 = Math.min(...ys),
+          w = Math.max(...xs) - x0,
+          h = Math.max(...ys) - y0,
+          pad = Math.max(w, h) * 0.1;
+        let svg =
+          '<svg role="img" aria-label="所选块及其内部合并接缝" viewBox="' +
+          [x0 - pad, y0 - pad, w + 2 * pad, h + 2 * pad].join(' ') +
+          '">';
+        const colors = b.solid
+          ? ['#ce9260', '#e4a770', '#f4c292']
+          : ['#66a193', '#8bbbad', '#b3d9bf'];
+        for (const { pts } of shapes.sort((a, b) => a.depth - b.depth)) {
+          [
+            [1, 3, 7, 5],
+            [4, 5, 7, 6],
+            [2, 3, 7, 6],
+          ].forEach(
+            (face, i) =>
+              (svg +=
+                '<polygon points="' +
+                face.map((k) => pts[k].join(',')).join(' ') +
+                '" fill="' +
+                colors[i] +
+                '" stroke="#355d53" stroke-width="1.3" vector-effect="non-scaling-stroke"/>'),
+          );
+        }
+        return svg + '</svg>';
+      }
+      const table = (head, rows) =>
+        '<table><thead><tr>' +
+        head.map((t) => '<th>' + t + '</th>').join('') +
+        '</tr></thead><tbody>' +
+        rows
+          .map(
+            (r) =>
+              '<tr>' + r.map((t) => '<td>' + t + '</td>').join('') + '</tr>',
+          )
+          .join('') +
+        '</tbody></table>';
+      const box = (t) => '<div class="result">' + t + '</div>';
+      const action = (id, label, off = false) =>
+        '<button id="' +
+        id +
+        '" ' +
+        (off ? 'disabled' : '') +
+        '>' +
+        label +
+        '</button>';
+      function draw() {
+        const b = blocks[blockID],
+          { axes, groups, code } = encode(b),
+          seq = stages(),
+          j = seq[frame],
+          cells = step === 0 ? local[j] : [b];
+        $('title').textContent = headings[step];
+        $('lead').textContent = brief[step];
+        $('position').textContent = step + 1 + ' / 6';
+        $('scene').innerHTML =
+          diagram(cells, b) +
+          '<div>块 #' +
+          String(blockID).padStart(3, '0') +
+          ' · ' +
+          (b.solid ? '占据' : '自由') +
+          ' · ' +
+          tuple(b.s) +
+          ' m</div><small>只看此块覆盖的范围 · Y 向上</small>';
+        [...$('nav').children].forEach((n, i) => {
+          if (i === step) n.setAttribute('aria-current', 'step');
+          else n.removeAttribute('aria-current');
+        });
+        $('prev').disabled = step === 0;
+        $('next').textContent = step === 5 ? '重新走一遍 ↺' : '下一步 →';
+        let html = '';
+        if (step === 0) {
+          const n = local[0].length;
+          html =
+            '<strong>' +
+            (j ? '沿 ' + xyz[(j - 1) % 3] + ' 轴合并' : '初始细格') +
+            '</strong>' +
+            box(
+              cells.length +
+                ' 个单元' +
+                (j
+                  ? '，本次由 ' + local[j - 1].length + ' 个合成。'
+                  : '，每个 1 × 1 × 1 m。'),
+            ) +
+            '<p>沿 X → Y → Z 轮换。只配对尺寸、占据属性相同，且正好组成同一个父格的两个兄弟块。每次单轴处理最多合并一级。</p><div class="tools">' +
+            action('backMerge', '退一次', frame === 0) +
+            action('doMerge', '合并一次 →', frame === seq.length - 1) +
+            '</div><small>只展示这个块发生变化的轮次。' +
+            (frame === seq.length - 1
+              ? '已得到最终块，进入下一步读尺寸。'
+              : '最终覆盖 ' + n + ' 个细格。') +
+            '</small>';
+        } else if (step === 1) {
+          html =
+            table(
+              ['轴', '起点 / m', '终点 / m', '尺寸 / m'],
+              axes.map((a, d) => [xyz[d], a.p, a.p + a.s, a.s]),
+            ) +
+            box(
+              '最小角 p = ' +
+                tuple(b.p) +
+                ' m<br>尺寸 s = ' +
+                tuple(b.s) +
+                ' m',
+            );
+        } else if (step === 2) {
+          html =
+            table(
+              ['轴', 'i = p ÷ s', 'c = 2 × i'],
+              axes.map((a, d) => [
+                xyz[d],
+                a.p + ' ÷ ' + a.s + ' = ' + a.i,
+                '2 × ' + a.i + ' = ' + a.c,
+              ]),
+            ) +
+            box(
+              '逻辑坐标 c = ' +
+                tuple(axes.map((a) => a.c)) +
+                '。三个偶数分别代表三个有长度的区间。',
+            );
+        } else if (step === 3) {
+          html =
+            '<p>16 ÷ 尺寸 = 2<sup>l</sup>。坐标前缀占 l+1 位，后缀含 4−l 个 1，每个轴合计 6 位。</p>' +
+            table(
+              ['轴', '层级 l', '坐标 c', '前缀 | 锚点 | 后缀'],
+              axes.map((a, d) => [
+                xyz[d],
+                a.l,
+                a.c,
+                '<code><span class="prefix">' +
+                  a.pre +
+                  '</span> | <span class="anchor">0</span> | <span class="suffix">' +
+                  (a.suffix || '∅') +
+                  '</span></code>',
+              ]),
+            ) +
+            box('∅ 表示后缀长度为零。短坐标的高位补 0。');
+        } else if (step === 4) {
+          const mark = (v, j) =>
+            '<span class="' +
+            (count > 0 && j === 6 - count ? 'active' : '') +
+            '">' +
+            v +
+            '</span>';
+          html =
+            table(
+              ['位号 k', 5, 4, 3, 2, 1, 0],
+              axes
+                .map((a, d) => [xyz[d], ...[...a.raw].map(mark)])
+                .concat([
+                  [
+                    'ZYX',
+                    ...groups.map((g, j) => mark(j >= 6 - count ? g : '·', j)),
+                  ],
+                ]),
+            ) +
+            '<div class="tools">' +
+            action('resetBits', '重取', count === 0) +
+            action('take', '取下一列', count === 6) +
+            '</div>' +
+            box(
+              count
+                ? '第 ' +
+                    (count - 1) +
+                    ' 位，依次取 X、Y、Z = ' +
+                    axes.map((a) => a.raw[6 - count]).join('、') +
+                    '。高位写在左边，这组读作 ' +
+                    groups[6 - count] +
+                    '。<br><code>' +
+                    groups.slice(6 - count).join(' ') +
+                    '</code>'
+                : '先取最右列 k=0，把 X₀ 放在结果第 0 位，Y₀ 放在第 1 位，Z₀ 放在第 2 位。',
+            ) +
+            (count === 6
+              ? '<p>最终编码 <strong>' + code + '</strong>（十进制）</p>'
+              : '');
+        } else {
+          const recovered = axes.map((_, d) => {
+            const raw = groups.map((g) => g[2 - d]).join(''),
+              t = raw.match(/1*$/)[0].length,
+              s = 2 ** t,
+              c = parseInt(raw.slice(0, 5 - t), 2);
+            return { raw, t, s, c, p: (c / 2) * s };
+          });
+          html =
+            box(
+              '<code>' +
+                groups.join(' ') +
+                '</code><br>编码 ' +
+                code +
+                '（十进制）',
+            ) +
+            table(
+              ['轴', '取回位串', '末尾1数', '尺寸 2ᵗ', '起点 c/2 × s'],
+              recovered.map((a, d) => [
+                xyz[d],
+                a.raw,
+                a.t,
+                a.s,
+                a.c + '/2 × ' + a.s + ' = ' + a.p,
+              ]),
+            ) +
+            '<p>解回的最小角 ' +
+            tuple(recovered.map((a) => a.p)) +
+            ' 和尺寸 ' +
+            tuple(recovered.map((a) => a.s)) +
+            '，与第二步一致。</p>';
+        }
+        $('work').innerHTML = html;
+        if (step === 0) {
+          $('doMerge').onclick = () => {
+            frame++;
+            draw();
+          };
+          $('backMerge').onclick = () => {
+            frame--;
+            draw();
+          };
+        }
+        if (step === 4) {
+          $('take').onclick = () => {
+            count++;
+            draw();
+          };
+          $('resetBits').onclick = () => {
+            count = 0;
+            draw();
+          };
+        }
+      }
+      headings.forEach((h, i) => {
+        const button = document.createElement('button');
+        button.textContent =
+          i + 1 + ' ' + ['合并', '尺寸', '坐标', '单轴码', '交错', '解码'][i];
+        button.onclick = () => {
+          step = i;
+          draw();
+        };
+        $('nav').append(button);
+      });
+      blocks.forEach((b, i) =>
+        $('block').add(
+          new Option(
+            '#' +
+              String(i).padStart(3, '0') +
+              ' · ' +
+              (b.solid ? '占据' : '自由') +
+              ' · ' +
+              tuple(b.s) +
+              ' m',
+            i,
+          ),
+        ),
+      );
+      $('block').value = 22;
+      $('block').onchange = () => {
+        step = 0;
+        setBlock(+$('block').value);
+      };
+      $('prev').onclick = () => {
+        step--;
+        draw();
+      };
+      $('next').onclick = () => {
+        if (step === 5) {
+          step = 0;
+          setBlock(blockID);
+        } else {
+          step++;
+          draw();
+        }
+      };
+      setBlock(22);
+    </script>
+  </body>
+</html>

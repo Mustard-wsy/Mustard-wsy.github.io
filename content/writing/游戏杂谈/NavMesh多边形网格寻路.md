@@ -61,7 +61,7 @@ tags: ['游戏开发', 'NavMesh', '计算几何', '寻路']
   <p class="nm-status"><output data-status aria-live="polite">自由边可以翻转以满足局部德劳内条件, 必须保留的约束边则不能这样删除.</output></p>
 </section>
 
-对同一组平面点的三角剖分, 德劳内具有最大化最小角的性质, 因而常用于改善三角形形状. 但它不会自动生成最少的面, 不会替我们找最短路线, 也不保证有约束之后仍没有细长三角形.
+对于同一组平面点, 在各种三角剖分里选最小角尽可能大的连法, 德劳内剖分就满足这个性质. 图里翻的是对角线, 外面的四个点都留在原地. 后面若还要保留一道墙边, 能翻哪些边也会跟着变.
 
 ### 输入点怎样变成一张剖分?
 
@@ -187,7 +187,7 @@ $$
 - 连续门可能共享同一个顶点. 共线和重复点不能制造零长度折线或无限重扫.
 - 接近共线时, 浮点误差可能翻转方向判断. 示例使用小容差处理固定场景, 通用几何实现应考虑鲁棒方向与圆内谓词. [Shewchuk 的几何谓词说明](https://www.cs.cmu.edu/~quake/robust.html)解释了这些误差为何会影响算法正确性.
 
-经典漏斗可以用双端队列维护边界链, 在线性时间内处理通道. 本文的可视化使用简化的重扫写法, 便于显示尖点重置过程, 不把它的重扫次数也宣称为线性. Mikko Mononen 的 [Simple Stupid Funnel Algorithm](https://digestingduck.blogspot.com/2010/03/simple-stupid-funnel-algorithm.html)是这一实现思路的直接参考.
+经典漏斗可以用双端队列维护边界链, 在线性时间内处理通道. 图里的实现为了看清尖点怎样重置, 会回到拐点对应的门重新扫描. 同一扇门可能检查好几次. 这个写法参考了 Mikko Mononen 的 [Simple Stupid Funnel Algorithm](https://digestingduck.blogspot.com/2010/03/simple-stupid-funnel-algorithm.html).
 
 ## 9. 通道里最短, 与整张地图最短, 要分开看
 

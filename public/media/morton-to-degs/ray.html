@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DEGS · 看见地图如何计算</title>
+    <style>
+      :root {
+        --bg: #f3f5f3;
+        --paper: #fff;
+        --ink: #19352f;
+        --sub: #5d706a;
+        --line: #dce5df;
+        --green: #16866c;
+        --blue: #367ec1;
+        --orange: #d57c24;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.75 system-ui,
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      header {
+        background: #173c33;
+        color: #fff;
+        padding: 55px max(24px, calc((100vw - 1140px) / 2));
+      }
+      header small {
+        color: #a4d3ba;
+        letter-spacing: 3px;
+      }
+      h1 {
+        font-size: clamp(30px, 4vw, 50px);
+        line-height: 1.25;
+        margin: 16px 0;
+      }
+      header p {
+        max-width: 770px;
+        color: #d0e1d9;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        background: #fffffff5;
+        border-bottom: 1px solid var(--line);
+        z-index: 9;
+        padding: 12px 20px;
+        display: flex;
+        gap: 18px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      a {
+        color: var(--green);
+        text-underline-offset: 4px;
+      }
+      nav a {
+        font-size: 14px;
+        text-decoration: none;
+      }
+      main {
+        max-width: 1180px;
+        margin: auto;
+        padding: 24px;
+      }
+      section {
+        scroll-margin-top: 105px;
+        margin: 30px 0 46px;
+      }
+      .eyebrow {
+        color: var(--green);
+        font-size: 13px;
+        letter-spacing: 2px;
+        font-weight: 700;
+      }
+      h2 {
+        font-size: 28px;
+        line-height: 1.4;
+        margin: 7px 0 12px;
+      }
+      h3 {
+        font-size: 18px;
+        margin: 0 0 12px;
+      }
+      p {
+        margin: 10px 0;
+      }
+      .intro {
+        max-width: 870px;
+        color: var(--sub);
+      }
+      .panel {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 24px;
+        margin-top: 20px;
+        box-shadow: 0 6px 24px #173c3305;
+      }
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+        gap: 26px;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 16px 0;
+      }
+      button,
+      select {
+        font: inherit;
+        border: 1px solid #bdcec4;
+        background: #fff;
+        color: var(--ink);
+        border-radius: 8px;
+        padding: 8px 14px;
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--green);
+        color: white;
+        border-color: var(--green);
+      }
+      button:hover {
+        filter: brightness(0.95);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible {
+        outline: 3px solid #edb35c;
+        outline-offset: 3px;
+      }
+      input[type='range'] {
+        accent-color: var(--green);
+        width: 180px;
+      }
+      .note {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .callout {
+        padding: 14px 17px;
+        background: #edf5f0;
+        border-left: 3px solid var(--green);
+        border-radius: 0 8px 8px 0;
+        margin: 16px 0;
+      }
+      .warning {
+        background: #fff4e5;
+        border-color: var(--orange);
+      }
+      .status {
+        min-height: 85px;
+        background: #f4f7f5;
+        padding: 16px;
+        border-radius: 10px;
+        font-size: 15px;
+      }
+      .stage {
+        font-weight: 700;
+        color: var(--green);
+        margin-bottom: 8px;
+      }
+      .metric {
+        font-size: 34px;
+        line-height: 1.3;
+        font-weight: 700;
+      }
+      .metric small {
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--sub);
+      }
+      .legend {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .legend i {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        margin-right: 6px;
+        background: #dcefe5;
+        border: 1px solid #16866c;
+      }
+      .legend i.solid {
+        background: #4c625a;
+      }
+      .viz {
+        width: 100%;
+        display: block;
+        height: auto;
+        background: #f8faf8;
+        border-radius: 12px;
+      }
+      .viz text {
+        font:
+          14px system-ui,
+          'Microsoft YaHei',
+          sans-serif;
+        fill: var(--ink);
+      }
+      .viz .label {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+      .flow div {
+        padding: 15px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      .flow strong {
+        display: block;
+      }
+      .bits {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin: 15px 0;
+      }
+      .bit {
+        width: 35px;
+        height: 43px;
+        display: grid;
+        place-content: center;
+        font: 700 20px monospace;
+        border-radius: 5px;
+        background: #e5eef8;
+        border: 1px solid #a6c3dd;
+      }
+      .bit.anchor {
+        background: #ffddb2;
+        border: 2px solid #bc6d18;
+      }
+      .bit.pad {
+        background: #e7ebe8;
+        color: #6c7970;
+        border-color: #ced5d0;
+      }
+      .bit.parity {
+        box-shadow: 0 -4px var(--green);
+      }
+      code {
+        font-family: Consolas, monospace;
+        background: #eef2ef;
+        padding: 2px 5px;
+        border-radius: 4px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      td,
+      th {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+      }
+      .activeRow {
+        background: #e0f3e9;
+      }
+      .tablewrap {
+        overflow: auto;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+      .cards > div {
+        background: #f5f8f5;
+        border-radius: 10px;
+        padding: 16px;
+      }
+      .bigO {
+        font:
+          700 29px Consolas,
+          monospace;
+        color: var(--green);
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        padding: 28px;
+        color: var(--sub);
+        max-width: 1180px;
+        margin: auto;
+        font-size: 13px;
+      }
+      .barrow {
+        display: grid;
+        grid-template-columns: 80px 1fr 105px;
+        align-items: center;
+        gap: 10px;
+        margin: 12px 0;
+      }
+      .track {
+        height: 28px;
+        background: #edf1ef;
+        border-radius: 5px;
+        overflow: hidden;
+      }
+      .bar {
+        height: 100%;
+        background: var(--green);
+        transition: width 0.35s;
+      }
+      .bar.blue {
+        background: var(--blue);
+      }
+      .value {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        font-size: 14px;
+      }
+      @media (max-width: 760px) {
+        .split,
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .flow {
+          grid-template-columns: 1fr 1fr;
+        }
+        main {
+          padding: 14px;
+        }
+        .panel {
+          padding: 16px;
+        }
+        nav {
+          gap: 12px;
+          padding: 10px;
+        }
+        h2 {
+          font-size: 24px;
+        }
+        .barrow {
+          grid-template-columns: 62px 1fr 94px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        .bar {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <small>PAPER EXPLORER / 2026</small>
+      <h1>DEGS<br />看见地图如何计算</h1>
+      <p>
+        同一片城市空域，如何存得更紧凑，又让查询更快？从网格聚合到边界查表，用五个可操作的小实验读懂这篇论文。
+      </p>
+      <p class="note" style="color: #bdd6c9">
+        中文教学演示 · 无需联网 · 二维示意不代表三维实测 · 2026-11-02
+      </p>
+    </header>
+    <nav aria-label="章节">
+      <a href="#merge">01 网格聚合</a><a href="#code">02 编码锚点</a
+      ><a href="#ray">03 射线与索引</a><a href="#complexity">04 O(1)边界</a
+      ><a href="#cost">05 成本权衡</a>
+    </nav>
+    <main>
+      <div class="panel">
+        <div class="flow">
+          <div>
+            <strong>已有三维场景</strong
+            ><span class="note">几何、坐标与占据属性</span>
+          </div>
+          <div>
+            <strong>弹性网格表示</strong
+            ><span class="note">各轴独立尺度，聚合空域</span>
+          </div>
+          <div>
+            <strong>编码与GSAI</strong
+            ><span class="note">准备可查询的数据结构</span>
+          </div>
+          <div>
+            <strong>空间查询</strong
+            ><span class="note">邻接更新、射线遍历</span>
+          </div>
+        </div>
+        <p class="note">
+          论文没有完成端到端无人机寻路评价。射线检测可服务于规划，但不会自动生成绕障路线。
+        </p>
+      </div>
+
+      <section id="merge">
+        <div class="eyebrow">01 / REPRESENTATION</div>
+        <h2>先看空域，怎样从小方格合成大长方形</h2>
+        <p class="intro">
+          每次只沿一个轴合并一级，再换另一个轴。灰色障碍保持不变；仅同尺寸、同属性、符合二进制父格对齐条件的相邻空格合并。三维算法轮换X/Y/Z，这里用X/Y切片讲解。
+        </p>
+        <div class="panel split">
+          <div>
+            <svg
+              id="mergeSvg"
+              class="viz"
+              viewBox="0 0 520 410"
+              role="img"
+              aria-label="二维自由空间逐轴聚合动画"
+            ></svg>
+            <div class="legend">
+              <span><i></i>自由空间</span
+              ><span><i class="solid"></i>障碍物</span>
+            </div>
+          </div>
+          <div>
+            <h3>同一空间覆盖，减少存储单元</h3>
+            <div class="metric" id="mergeCount"></div>
+            <div class="controls">
+              <button id="mergeStep" class="primary">下一步</button
+              ><button id="mergePlay">播放</button
+              ><button id="mergeReset">重置</button>
+            </div>
+            <div id="mergeStatus" class="status" aria-live="polite"></div>
+            <p class="note">
+              边界始终落在细网格线上，不吞掉障碍。细网格底纹保留，用来核对覆盖范围。
+            </p>
+            <div class="callout">
+              亮点：每个轴不必同步变粗。<br />限制：轴顺序不保证全局最优；本例不是论文压缩率复现。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="code">
+        <div class="eyebrow">02 / ENCODING</div>
+        <h2>编码不只是地址，还藏着尺度和要素类型</h2>
+        <p class="intro">
+          先看一个轴：高位是逻辑坐标，中间的0是尺度锚点，低位用1填充。从低位找到第一个0，即可确定锚点；它上方的坐标最低位决定该轴是区间还是端点。
+        </p>
+        <div class="panel split">
+          <div>
+            <label for="level"
+              >层级 l：<strong id="levelValue"></strong>（教学最大深度
+              Nmax=4）</label
+            >
+            <div class="controls">
+              <input id="level" type="range" min="0" max="4" value="2" /><label
+                >逻辑坐标 c
+                <select id="coordinate"></select
+              ></label>
+            </div>
+            <div class="note">
+              高位 ← <span style="color: #367ec1">坐标前缀</span> ｜
+              <span style="color: #bc6d18">0锚点</span> ｜ 全1后缀 → 低位
+            </div>
+            <div id="bitStrip" class="bits"></div>
+            <div id="codeFormula"></div>
+            <div class="controls">
+              <button id="codeStep" class="primary">单步提取锚点</button
+              ><button id="codeReset">重新提取</button>
+            </div>
+            <div id="codeStatus" class="status" aria-live="polite"></div>
+          </div>
+          <div>
+            <h3>从三个轴识别体、面、边、点</h3>
+            <p class="note">
+              这三个开关是独立的类型示意；不是普通地理坐标取奇偶，也不修改左侧编码。
+            </p>
+            <div class="controls">
+              <label><input class="parity" type="checkbox" /> X为端点</label
+              ><label><input class="parity" type="checkbox" /> Y为端点</label
+              ><label><input class="parity" type="checkbox" /> Z为端点</label>
+            </div>
+            <svg
+              id="typeSvg"
+              class="viz"
+              viewBox="0 0 350 180"
+              role="img"
+              aria-label="体面边点的维数示意"
+            ></svg>
+            <div id="typeText"></div>
+            <p class="note">
+              论文式(6)：Cᵈ = c·2^(Nmax−l+1) + 2^(Nmax−l) −
+              1。实际三维先分别编码，再按x/y/z交错；同维相邻位在交错码中相隔3位。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="ray">
+        <div class="eyebrow">03 / GSAI TRAVERSAL</div>
+        <h2>穿过大空域，一步到边界，再查表进下一格</h2>
+        <p class="intro">
+          调整射线高度，然后逐步执行：计算出口 → 量化细边键 → 查询GSAI →
+          更新当前格。二维原子边对应三维原子面。灰色S是障碍，命中后停止，不会绕行。
+        </p>
+        <div class="panel split">
+          <div>
+            <svg
+              id="raySvg"
+              class="viz"
+              viewBox="0 0 600 330"
+              role="img"
+              aria-label="射线通过多尺度单元并在原子边界查询邻居的动画"
+            ></svg
+            ><label for="rayHeight"
+              >射线所在细行：<strong id="rayHeightValue"></strong
+            ></label>
+            <div class="controls">
+              <input
+                id="rayHeight"
+                type="range"
+                min="0"
+                max="7"
+                value="4"
+              /><button id="rayStep" class="primary">下一步</button
+              ><button id="rayPlay">播放</button
+              ><button id="rayReset">重置</button>
+            </div>
+            <div id="rayStatus" class="status" aria-live="polite"></div>
+          </div>
+          <div>
+            <h3>这次穿越命中了哪条细边？</h3>
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>原子边键</th>
+                    <th>两侧体素</th>
+                  </tr>
+                </thead>
+                <tbody id="indexRows"></tbody>
+              </table>
+            </div>
+            <div class="callout">
+              大格A的右边同时邻接B、C。射线出口落在某一条细边上，查这一条即可确定下一格。
+            </div>
+            <p class="note">
+              图中 e(x,行)
+              是可读的教学键，实际GSAI使用编码。使用水平射线、细行中心起点，避开角点歧义；一般方向还需比较各轴出口距离，并处理零方向分量、并列命中和数值ε。
+            </p>
+            <p class="note">
+              只展示当前射线相关的索引记录；不是完整索引存储量。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="complexity">
+        <div class="eyebrow">04 / WHAT O(1) MEANS</div>
+        <h2>一次编码更新 ≠ 一次完整邻域枚举</h2>
+        <p class="intro">
+          这里拆开论文中容易混淆的三个层次。复杂度是工作量随问题规模变化的方式，不是耗时为零，也不是整个导航任务固定耗时。
+        </p>
+        <div class="panel">
+          <div class="cards">
+            <div>
+              <div class="bigO">O(1)</div>
+              <h3>原子编码更新</h3>
+              <p>
+                固定64位合法编码：提取锚点 → 计算步长 → 掩码进借位 → 恢复后缀。
+              </p>
+              <p class="note">
+                输出一个候选编码，不自动列出实际地图上的所有邻居。见§5.1。
+              </p>
+            </div>
+            <div>
+              <div class="bigO">期望 O(1)</div>
+              <h3>查一个原子面</h3>
+              <p>已知射线出口的细面键，查GSAI得到另一侧体素。</p>
+              <p class="note">
+                依赖受控负载的哈希表。整条射线需重复跳转。见§5.3.3。
+              </p>
+            </div>
+            <div>
+              <div class="bigO">O(m+k)</div>
+              <h3>枚举整个粗面</h3>
+              <p>检查m个原子面键，并合并成k个不同的邻居。</p>
+              <p class="note">
+                同一个邻居可能覆盖多个细面，不能把m与k混为一谈。
+              </p>
+            </div>
+          </div>
+          <div class="controls">
+            <button id="baoStep" class="primary">演示一次BAO更新</button
+            ><button id="baoReset">重置</button>
+          </div>
+          <div id="baoStatus" class="status" aria-live="polite"></div>
+          <p class="note">
+            下方为一维非交错等价教学例：Nmax=4、l=2、c=2→4（偶数区间到相邻偶数区间），再展示三维掩码流程。它不伪造其他轴的进借位结果，不是完整64位BAO执行器。
+          </p>
+          <div class="callout warning">
+            射线：沿给定方向检查，撞到障碍就停止。寻路：给定起点和目标，搜索绕行路线。本文射线实验验证地图查询效率，没有评价完整寻路。
+          </div>
+        </div>
+      </section>
+
+      <section id="cost">
+        <div class="eyebrow">05 / THE TRADE-OFF</div>
+        <h2>查询更快，什么时候值得多花时间建图？</h2>
+        <p class="intro">
+          原文表4的郑州场景、单线程CPU数据。每批为10万条射线。切换分辨率，观察一次建图加重复查询的总成本；不包含数据加载等外部I/O。
+        </p>
+        <div class="panel split">
+          <div>
+            <div class="controls">
+              <label
+                >分辨率
+                <select id="resolution">
+                  <option>20 m</option>
+                  <option>10 m</option>
+                  <option>5 m</option>
+                  <option>2.5 m</option>
+                  <option selected>1 m</option>
+                </select></label
+              ><label
+                >查询批次 <strong id="batchValue"></strong><br /><input
+                  id="batches"
+                  type="range"
+                  min="1"
+                  max="10"
+                  value="1"
+              /></label>
+            </div>
+            <div class="barrow">
+              <span>DEGS</span>
+              <div class="track"><div id="degsBar" class="bar"></div></div>
+              <span id="degsTotal" class="value"></span>
+            </div>
+            <div class="barrow">
+              <span>Morton</span>
+              <div class="track">
+                <div id="mortonBar" class="bar blue"></div>
+              </div>
+              <span id="mortonTotal" class="value"></span>
+            </div>
+            <p class="note">
+              条形长度：建图＋查询总时间；共同从0开始，单位ms。
+            </p>
+            <div id="costStatus" class="status" aria-live="polite"></div>
+          </div>
+          <div>
+            <h3>把一次性成本与重复成本分开</h3>
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>方法</th>
+                    <th>建图/ms</th>
+                    <th>每批在线/ms</th>
+                  </tr>
+                </thead>
+                <tbody id="costRows"></tbody>
+              </table>
+            </div>
+            <p><code>总时间 = 建图时间 + 批次数 × 在线时间</code></p>
+            <p class="note">
+              多批结果是按原文数据线性推算，假定地图不变、同类负载、无需重建；不是论文新增测量。
+            </p>
+            <div class="callout">
+              7.62倍是2.5
+              m自由空间的体素数量压缩比。它不含GSAI等索引总字节开销，不能当成整体内存压缩比。
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="panel">
+        <h3>交流时可以带走的三个问题</h3>
+        <ol>
+          <li>我们的规划过程主要慢在邻居展开、射线检测，还是其他部分？</li>
+          <li>加入细边界索引后，地图总内存和峰值内存是多少？</li>
+          <li>障碍发生变化时，能否只更新局部聚合结构与GSAI？</li>
+        </ol>
+        <p class="note">
+          本页二维聚合、位串和射线为合成教学示例，不是论文算法原样复现，不提供无人机可部署性或安全证明。
+        </p>
+      </div>
+    </main>
+    <footer><a href="blocks.html">返回逐轴合并与编码实验</a></footer>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const rect = (x, y, w, h, fill, stroke = '#16866c', extra = '') =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" ${extra}/>`;
+      const txt = (x, y, t, extra = '') =>
+        `<text x="${x}" y="${y}" ${extra}>${t}</text>`;
+      const line = (x1, y1, x2, y2, color, width = 1) =>
+        `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"/>`;
+      const timers = {};
+      function stop(name) {
+        clearInterval(timers[name]);
+        timers[name] = null;
+        $(name + 'Play').textContent = '播放';
+      }
+      function toggle(name, fn, done) {
+        if (timers[name]) return stop(name);
+        if (done()) return;
+        $(name + 'Play').textContent = '暂停';
+        timers[name] = setInterval(() => {
+          fn();
+          if (done()) stop(name);
+        }, 1000);
+      }
+      let cells = [],
+        pass = 0,
+        noChange = 0,
+        mergeDone = false;
+      function resetMerge() {
+        stop('merge');
+        cells = [];
+        for (let y = 0; y < 8; y++)
+          for (let x = 0; x < 8; x++)
+            cells.push({
+              x,
+              y,
+              w: 1,
+              h: 1,
+              solid: (x === 3 || x === 4) && y >= 2 && y <= 5,
+            });
+        pass = 0;
+        noChange = 0;
+        mergeDone = false;
+        drawMerge('初始状态：64个细格，包含8个固定障碍格。');
+      }
+      function drawMerge(message) {
+        let s = '';
+        for (const c of cells) {
+          s += rect(
+            36 + c.x * 48,
+            18 + c.y * 45,
+            c.w * 48,
+            c.h * 45,
+            c.solid ? '#4c625a' : '#dcefe5',
+            c.solid ? '#f8faf8' : '#16866c',
+            'stroke-width="2"',
+          );
+          if (!c.solid && c.w * c.h > 1)
+            s += txt(
+              36 + (c.x + c.w / 2) * 48,
+              23 + (c.y + c.h / 2) * 45,
+              `${c.w}×${c.h}`,
+              'text-anchor="middle"',
+            );
+        }
+        for (let i = 0; i <= 8; i++) {
+          s += line(36 + i * 48, 18, 36 + i * 48, 378, '#638a7330');
+          s += line(36, 18 + i * 45, 420, 18 + i * 45, '#638a7330');
+        }
+        s += txt(435, 220, 'Y ↓') + txt(200, 402, 'X →');
+        $('mergeSvg').innerHTML = s;
+        $('mergeCount').innerHTML =
+          `${cells.filter((c) => !c.solid).length} <small>自由空间存储单元 / 初始56</small>`;
+        $('mergeStatus').innerHTML =
+          `<div class="stage">${pass ? '已完成第' + pass + '次单轴处理' : '尚未聚合'}</div>${message}`;
+        $('mergeStep').disabled = mergeDone;
+        $('mergePlay').disabled = mergeDone;
+      }
+      function mergeOnce() {
+        if (mergeDone) return;
+        const axis = pass % 2 ? 'y' : 'x',
+          size = axis === 'x' ? 'w' : 'h',
+          other = axis === 'x' ? 'y' : 'x',
+          os = axis === 'x' ? 'h' : 'w';
+        const used = new Set(),
+          out = [];
+        let n = 0;
+        for (let i = 0; i < cells.length; i++) {
+          if (used.has(i)) continue;
+          const a = cells[i];
+          if (!a.solid && a[axis] % (2 * a[size]) === 0) {
+            const j = cells.findIndex(
+              (b, k) =>
+                k !== i &&
+                !used.has(k) &&
+                !b.solid &&
+                b[axis] === a[axis] + a[size] &&
+                b[other] === a[other] &&
+                b[size] === a[size] &&
+                b[os] === a[os],
+            );
+            if (j >= 0) {
+              used.add(j);
+              out.push({ ...a, [size]: a[size] * 2 });
+              n++;
+              continue;
+            }
+          }
+          out.push(a);
+        }
+        cells = out;
+        pass++;
+        noChange = n ? 0 : noChange + 1;
+        mergeDone = noChange >= 2;
+        drawMerge(
+          `沿${axis.toUpperCase()}轴配对，发生${n}次合并。${mergeDone ? '连续两个轴均不能合并，停止。' : '新父格不会在本次处理中再次合并；下一步换轴。'}`,
+        );
+      }
+      $('mergeStep').onclick = mergeOnce;
+      $('mergeReset').onclick = resetMerge;
+      $('mergePlay').onclick = () =>
+        toggle('merge', mergeOnce, () => mergeDone);
+      let codePhase = 0;
+      function fillCoordinates() {
+        const l = +$('level').value,
+          old = +$('coordinate').value || 2;
+        $('coordinate').innerHTML = Array.from(
+          { length: 2 ** (l + 1) },
+          (_, i) => `<option value="${i}">${i}</option>`,
+        ).join('');
+        $('coordinate').value = Math.min(old, 2 ** (l + 1) - 1);
+        codePhase = 0;
+        drawCode();
+      }
+      function drawCode() {
+        const l = +$('level').value,
+          c = +$('coordinate').value,
+          n = 4 - l,
+          prefix = c.toString(2).padStart(l + 1, '0'),
+          bits = prefix + '0' + '1'.repeat(n),
+          C = c * 2 ** (n + 1) + 2 ** n - 1;
+        $('levelValue').textContent = l;
+        $('bitStrip').innerHTML = [...bits]
+          .map(
+            (v, i) =>
+              `<span class="bit ${i === prefix.length ? 'anchor' : i > prefix.length ? 'pad' : ''} ${i === prefix.length - 1 ? 'parity' : ''}" style="${codePhase === 1 && i >= prefix.length ? 'outline:2px solid #d57c24;outline-offset:2px' : ''}">${v}</span>`,
+          )
+          .join('');
+        $('codeFormula').innerHTML =
+          `<code>${c} × 2^${n + 1} + 2^${n} − 1 = ${C}</code>`;
+        const messages = [
+          `编码就绪。坐标前缀为${prefix}；绿色上边线标出坐标奇偶位。`,
+          `从右向左看：先经过${n}个后缀1，然后遇到0。这个最低零位就是锚点。`,
+          `锚点位置=${n}（最低位编号0），因此 l=4−${n}=${l}。可用取反后提取最低置1位实现。`,
+          `锚点上方坐标位为${c % 2}：${c % 2 ? '奇数，端点，不贡献维度。' : '偶数，区间，贡献一个维度。'}`,
+        ];
+        $('codeStatus').innerHTML =
+          `<div class="stage">步骤 ${codePhase + 1} / 4</div>${messages[codePhase]}`;
+        $('codeStep').disabled = codePhase === 3;
+      }
+      $('level').oninput = fillCoordinates;
+      $('coordinate').onchange = () => {
+        codePhase = 0;
+        drawCode();
+      };
+      $('codeStep').onclick = () => {
+        codePhase++;
+        drawCode();
+      };
+      $('codeReset').onclick = () => {
+        codePhase = 0;
+        drawCode();
+      };
+      function drawType() {
+        const e = [...document.querySelectorAll('.parity')].map(
+            (x) => x.checked,
+          ),
+          d = 3 - e.filter(Boolean).length,
+          name = ['顶点', '边', '面', '体素'][d];
+        let s = '';
+        if (d === 3) {
+          s =
+            '<path d="M105 65 L200 65 L245 35 L150 35 Z" fill="#c4e7d6" stroke="#16866c"/><path d="M200 65 L245 35 L245 125 L200 155 Z" fill="#9cd2ba" stroke="#16866c"/>' +
+            rect(105, 65, 95, 90, '#dcefe5');
+        } else if (d === 2) s = rect(105, 35, 130, 115, '#dcefe5');
+        else if (d === 1) s = line(100, 90, 250, 90, '#16866c', 5);
+        else s = '<circle cx="175" cy="90" r="7" fill="#16866c"/>';
+        $('typeSvg').innerHTML = s;
+        $('typeText').innerHTML =
+          `<strong>${name} · ${d}维</strong> ｜ [${e.map((v) => (v ? '奇/端点' : '偶/区间')).join('，')}]<br><span class="note">图形只表示维数，不随轴选择旋转；真实朝向由哪一轴为区间/端点决定。</span>`;
+      }
+      document
+        .querySelectorAll('.parity')
+        .forEach((e) => (e.onchange = drawType));
+      let rayPhase = 0,
+        rayCell = 0,
+        rayEnded = false;
+      const rayCells = [
+        { id: 'E', x: 0, y: 0, w: 2, h: 8 },
+        { id: 'A', x: 2, y: 0, w: 6, h: 8 },
+        { id: 'B', x: 8, y: 0, w: 2, h: 4 },
+        { id: 'C', x: 8, y: 4, w: 2, h: 4 },
+        { id: 'S', x: 10, y: 0, w: 2, h: 8 },
+      ];
+      function rayRoute() {
+        return [
+          rayCells[0],
+          rayCells[1],
+          rayCells[+$('rayHeight').value < 4 ? 2 : 3],
+        ];
+      }
+      function resetRay() {
+        stop('ray');
+        rayPhase = 0;
+        rayCell = 0;
+        rayEnded = false;
+        drawRay();
+      }
+      function drawRay() {
+        const row = +$('rayHeight').value,
+          route = rayRoute(),
+          cur = route[rayCell],
+          next = route[rayCell + 1]?.id || 'S',
+          exit = cur.x + cur.w,
+          oy = 30 + (row + 0.5) * 32,
+          px = (x) => 35 + x * 43,
+          key = `e(${exit},${row})`;
+        let s = '';
+        for (const c of rayCells) {
+          s += rect(
+            px(c.x),
+            30 + c.y * 32,
+            c.w * 43,
+            c.h * 32,
+            c.id === 'S' ? '#4c625a' : c.id === cur.id ? '#c5e9d7' : '#eef5ef',
+            '#648f7a',
+            'stroke-width="2"',
+          );
+          s += txt(
+            px(c.x + c.w / 2),
+            48 + (c.y + c.h / 2) * 32,
+            c.id,
+            `class="label" text-anchor="middle" style="fill:${c.id === 'S' ? 'white' : '#19352f'}"`,
+          );
+        }
+        for (let y = 0; y < 8; y++) {
+          s += line(
+            px(8),
+            30 + y * 32,
+            px(8),
+            30 + (y + 1) * 32,
+            y === row && rayCell === 1 && rayPhase >= 2 ? '#d57c24' : '#367ec1',
+            y === row && rayCell === 1 && rayPhase >= 2 ? 7 : 3,
+          );
+          s += line(
+            px(8) - 5,
+            30 + y * 32,
+            px(8) + 5,
+            30 + y * 32,
+            '#367ec1',
+            2,
+          );
+        }
+        const end = rayPhase === 0 ? cur.x + 0.3 : exit;
+        s +=
+          line(px(0.35), oy, px(end), oy, '#d57c24', 3) +
+          `<circle cx="${px(end)}" cy="${oy}" r="6" fill="#d57c24"/>`;
+        if (rayPhase >= 2)
+          s += line(
+            px(exit),
+            30 + row * 32,
+            px(exit),
+            30 + (row + 1) * 32,
+            '#d57c24',
+            7,
+          );
+        s += txt(35, 315, '蓝色细边：GSAI寻址粒度；橙色：射线/当前命中');
+        $('raySvg').innerHTML = s;
+        $('rayHeightValue').textContent = row;
+        const info = [
+          `当前格${cur.id}。射线水平向右，准备计算出口。`,
+          `直接计算${cur.id}右边界的出口 x=${exit}。无需走过内部每个细格。`,
+          `将出口量化为细边键 ${key}。`,
+          `查GSAI：${key} → {${cur.id}, ${next}}。${next === 'S' ? '另一侧是实体，下一步停止。' : '排除当前格，得到下一格' + next + '。'}`,
+        ];
+        $('rayStatus').innerHTML =
+          `<div class="stage">${rayEnded ? '命中障碍，遍历结束' : ['① 当前体素', '② 计算出口', '③ 量化边界键', '④ 查表选择邻居'][rayPhase]}</div>${rayEnded ? '射线在S前停止。没有绕障搜索，也没有自动寻找目标点。' : info[rayPhase]}`;
+        $('indexRows').innerHTML = [2, 8, 10]
+          .map(
+            (x, i) =>
+              `<tr class="${rayPhase >= 2 && exit === x ? 'activeRow' : ''}"><td>e(${x},${row})</td><td>{${route[i].id}, ${route[i + 1]?.id || 'S'}}</td></tr>`,
+          )
+          .join('');
+        $('rayStep').disabled = rayEnded;
+        $('rayPlay').disabled = rayEnded;
+      }
+      function rayOnce() {
+        if (rayEnded) return;
+        if (rayPhase < 3) rayPhase++;
+        else if (rayCell < 2) {
+          rayCell++;
+          rayPhase = 0;
+        } else rayEnded = true;
+        drawRay();
+      }
+      $('rayStep').onclick = rayOnce;
+      $('rayReset').onclick = resetRay;
+      $('rayHeight').oninput = resetRay;
+      $('rayPlay').onclick = () => toggle('ray', rayOnce, () => rayEnded);
+      let bao = 0;
+      const baoMessages = [
+        '输入：c=2、l=2，单维编码 010011。目标：同尺度的相邻区间 c=4。点击观察固定的操作流程。',
+        '1 / 提取锚点：后缀11之后的0在第2位。锚点位值为4。',
+        '2 / 算步长：单维坐标单位步长为8；偶数区间到相邻偶数区间需Δ=2，跳量16。三维交错码使用锚点左移3位。',
+        '3 / 控制进借位：三维交错时需要目标维掩码，让进位越过其他轴位；此单维示例没有其他轴位。',
+        '4 / 保留尺度后缀：010011 → 100011，即c=2→4，l仍为2。后缀011保持不变。',
+        '完成：这是一个编码候选更新，不是“返回该粗面所有实际邻居”。若越界需另行返回边界标记。',
+      ];
+      function drawBao() {
+        $('baoStatus').textContent = baoMessages[bao];
+        $('baoStep').disabled = bao === 5;
+      }
+      $('baoStep').onclick = () => {
+        bao++;
+        drawBao();
+      };
+      $('baoReset').onclick = () => {
+        bao = 0;
+        drawBao();
+      };
+      const costs = [
+        [535.07, 107.59, 418.44, 63.31],
+        [582.59, 175.47, 448.04, 150.32],
+        [734.9, 283.64, 554.02, 446.1],
+        [1666.52, 598.62, 825.68, 3460.64],
+        [15347.75, 1256.16, 2910.24, 9048.93],
+      ];
+      function drawCost() {
+        const a = costs[$('resolution').selectedIndex],
+          q = +$('batches').value,
+          d = a[0] + q * a[1],
+          m = a[2] + q * a[3],
+          mx = Math.max(d, m);
+        $('batchValue').textContent = q;
+        $('degsBar').style.width = (100 * d) / mx + '%';
+        $('mortonBar').style.width = (100 * m) / mx + '%';
+        $('degsTotal').textContent = d.toFixed(2) + ' ms';
+        $('mortonTotal').textContent = m.toFixed(2) + ' ms';
+        $('costRows').innerHTML =
+          `<tr><td>DEGS</td><td>${a[0].toFixed(2)}</td><td>${a[1].toFixed(2)}</td></tr><tr><td>Morton</td><td>${a[2].toFixed(2)}</td><td>${a[3].toFixed(2)}</td></tr>`;
+        $('costStatus').textContent =
+          `${q}批共${q * 10}万条射线，${d < m ? 'DEGS' : 'Morton'}总成本较低。` +
+          (a[1] >= a[3]
+            ? '在此分辨率，DEGS建图与在线查询都更贵，重复查询不会使它反超。'
+            : `按线性模型，DEGS需超过${((a[0] - a[2]) / (a[3] - a[1])).toFixed(2)}批，才摊平相对Morton的额外建图成本。`);
+      }
+      $('resolution').onchange = drawCost;
+      $('batches').oninput = drawCost;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          stop('ray');
+          stop('merge');
+        }
+      });
+      resetMerge();
+      fillCoordinates();
+      drawType();
+      resetRay();
+      drawBao();
+      drawCost();
+    </script>
+  </body>
+</html>
